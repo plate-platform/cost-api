@@ -1,7 +1,9 @@
 package config
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 
 	"gopkg.in/yaml.v3"
 )
@@ -58,9 +60,35 @@ func LoadConfig(path string) (*Config, error) {
 		return nil, err
 	}
 
+	// Overlay config.local.yaml (gitignored) when it sits next to config.yaml.
+	// Used to keep local DSN, Authentik credentials, and dev-only settings
+	// out of the committed config.yaml. The overlay is non-destructive — only
+	// non-zero fields in the local file replace the base config.
+	if err := mergeLocalOverlay(path, &cfg); err != nil {
+		return nil, fmt.Errorf("merge config.local.yaml: %w", err)
+	}
+
 	applyEnvOverrides(&cfg)
 	applyDefaults(&cfg)
 	return &cfg, nil
+}
+
+// mergeLocalOverlay reads config.local.yaml (in the same dir as path) and
+// unmarshals it on top of cfg. Missing file is not an error. Empty/zero
+// fields in the local file leave cfg unchanged because yaml.Unmarshal only
+// writes fields present in the input.
+func mergeLocalOverlay(basePath string, cfg *Config) error {
+	dir := filepath.Dir(basePath)
+	localPath := filepath.Join(dir, "config.local.yaml")
+	data, err := os.ReadFile(localPath) //nolint:gosec
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	expanded := os.ExpandEnv(string(data))
+	return yaml.Unmarshal([]byte(expanded), cfg)
 }
 
 func DefaultConfig() *Config {

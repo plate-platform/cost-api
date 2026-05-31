@@ -1,0 +1,47 @@
+# cost-api/config.local.yaml — LOCAL DEV ONLY (gitignored)
+#
+# Copy this file to config.local.yaml in the same directory and fill in
+# real values. The loader overlays it on top of config.yaml; only fields
+# you set here override the base config.
+#
+# DO NOT commit config.local.yaml — it usually contains a personal
+# Postgres DSN and dev-only auth-skip-verify flags that would be a
+# security disaster on main.
+#
+#   cp config.local.example.yaml config.local.yaml
+#   $EDITOR config.local.yaml
+#   ./cost-api serve   # picks it up automatically
+
+server:
+  # Optional: tighten CORS to just the shell's port in your setup.
+  # Leave empty to use the built-in localhost:3000–3009 dev allowlist.
+  # Set to "*" if you want to disable origin checking (dev-only).
+  cors_origins: ""
+
+auth:
+  # Local dev points at the same Authentik instance the shell uses, so the
+  # user's JWT validates here too. skip_verify=true tolerates Authentik's
+  # short-lived (5 min) access tokens — production should set false and
+  # rely on JWKS signature validation.
+  enabled: true
+  provider: authentik
+  jwks_url: "https://authentik.YOUR-DOMAIN/application/o/plate-local/jwks/"
+  issuer:   "https://authentik.YOUR-DOMAIN/application/o/plate-local/"
+  audience: "YOUR_AUTHENTIK_CLIENT_ID"
+  skip_verify: true
+
+  # Role required on the user's JWT for direct dashboard access.
+  # Authentik users typically don't have a "platform-admin" role assigned,
+  # so for local dev we drop down to "user" (the fallback role from
+  # plate-auth-common's normalizeClaims). Production should provision a
+  # real role and set this to that.
+  admin_role: user
+
+  # S2S tokens for ai-chat-api + Assure to call POST /usage/events.
+  # Comma-separated. ai-chat-api's COST_API_S2S_TOKEN must match one entry.
+  s2s_tokens: "dev-shared-token"
+
+database:
+  # Local Postgres for the cost ledger. Migrations apply on boot.
+  # If the database doesn't exist yet: `createdb cost`
+  postgres_dsn: "postgres://YOUR_PG_USER@localhost:5432/cost?sslmode=disable"

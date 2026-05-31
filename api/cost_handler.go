@@ -269,7 +269,8 @@ ORDER BY total_cost_usd DESC`
 // ─── /cost/by-project ────────────────────────────────────────────────────
 
 type CostByProjectRow struct {
-	ProjectID    *string `json:"project_id"` // nil represents unattributed events (NULL project_id)
+	ProjectID    *string `json:"project_id"`             // nil represents unattributed events (NULL project_id)
+	Component    *string `json:"component,omitempty"`    // set only when ProjectID is nil — disambiguates "no project context" rows by their originating component (chat, assure, etc.)
 	EventCount   int64   `json:"event_count"`
 	TotalCostUSD float64 `json:"total_cost_usd"`
 	InputTokens  int64   `json:"input_tokens"`
@@ -294,9 +295,16 @@ func (s *Server) handleCostByProject(ctx context.Context, in *GetCostByProjectIn
 		return nil, huma.Error400BadRequest(err.Error())
 	}
 
+	// NULL-project events get sub-grouped by component so the dashboard can
+	// surface "chat (no project context)" vs "assure (no run context)" etc.
+	// instead of lumping them all into one opaque "(unattributed)" bucket.
+	// Rows with a non-null project_id stay grouped on project_id only —
+	// the CASE returns NULL there, which collapses into a single row per
+	// project regardless of component mix.
 	const q = `
 SELECT
   project_id,
+  CASE WHEN project_id IS NULL THEN component END AS component,
   COUNT(*)                         AS event_count,
   COALESCE(SUM(total_cost_usd), 0) AS total_cost_usd,
   COALESCE(SUM(input_tokens), 0)   AS input_tokens,
@@ -306,7 +314,7 @@ WHERE created_at >= $1 AND created_at < $2
   AND ($3::text IS NULL OR environment = $3)
   AND ($4::text IS NULL OR component   = $4)
   AND ($5::text IS NULL OR payer       = $5)
-GROUP BY project_id
+GROUP BY project_id, CASE WHEN project_id IS NULL THEN component END
 ORDER BY total_cost_usd DESC`
 
 	rows, err := s.db.QueryxContext(ctx, q, from, to, env, component, payer)
@@ -320,7 +328,7 @@ ORDER BY total_cost_usd DESC`
 	out.Body.To = to
 	for rows.Next() {
 		var r CostByProjectRow
-		if err := rows.Scan(&r.ProjectID, &r.EventCount, &r.TotalCostUSD, &r.InputTokens, &r.OutputTokens); err != nil {
+		if err := rows.Scan(&r.ProjectID, &r.Component, &r.EventCount, &r.TotalCostUSD, &r.InputTokens, &r.OutputTokens); err != nil {
 			return nil, huma.Error500InternalServerError("by-project scan failed", err)
 		}
 		out.Body.Rows = append(out.Body.Rows, r)

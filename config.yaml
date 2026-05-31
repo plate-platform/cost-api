@@ -1,0 +1,34 @@
+server:
+  port: 8090
+  host: 0.0.0.0
+
+auth:
+  # Enable plate-auth-common JWT validation for /cost/* and /admin/* user
+  # access. When false, only S2S tokens work — fine for local dev, never set
+  # this in customer-facing environments.
+  enabled: false
+
+  # Required when enabled. Either OIDC (jwks_url + issuer + audience) for
+  # Authentik / Keycloak / Auth0, or HMAC (hmac_secret) for Supabase-style
+  # shared-secret setups.
+  provider: ""           # supabase | authentik | keycloak | auth0 (case-insensitive)
+  jwks_url: ""
+  issuer: ""
+  audience: ""
+  hmac_secret: ""
+  skip_verify: false     # NEVER enable in production; dev convenience only
+
+  # Role required for direct (non-S2S) calls to /cost/* + /admin/*. Plan §16.
+  # Override with COST_API_ADMIN_ROLE.
+  admin_role: platform-admin
+
+  # Comma-separated bearer tokens for service-to-service auth. Used by
+  # ai-chat-api + Assure for POST /usage/events, and by Assure / agents-factory
+  # for proxied GET /cost/* calls (plan §12.3, §16).
+  # Override with COST_API_S2S_TOKENS in deployment env (K8s secret).
+  s2s_tokens: ""
+
+database:
+  # Standard Postgres URL. Set via POSTGRES_DSN or DATABASE_URL in deployment.
+  # Example: postgres://cost:cost@localhost:5432/cost?sslmode=disable
+  postgres_dsn: ""

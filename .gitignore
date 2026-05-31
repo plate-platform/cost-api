@@ -1,0 +1,17 @@
+# Binaries
+cost-api
+/cost-api
+*.test
+*.out
+
+# Dependency dirs
+vendor/
+
+# IDE
+.vscode/
+.idea/
+
+# Local env
+.env
+.env.local
+config.local.yaml

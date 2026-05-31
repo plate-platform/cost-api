@@ -10,7 +10,7 @@ Port: **8090**
 - `POST /api/v1/usage/events` — service-to-service event ingest with idempotent insert (§10.2), pricing lookup (§9.4), linear cost calc (§11), and pricing-snapshot capture (§9.5).
 - `GET /api/v1/admin/backfill-status` — returns `historical_backfill_status` for the launch banner (§17.4).
 - `GET /health` — open health check.
-- Migrations for all four tables: `ai_usage_events`, `ai_model_pricing`, `cost_admin_state` (seeded with `historical_backfill_status='not_started'`), `cost_reconciliation_reports`.
+- Migrations for all four tables: `ai_usage_events`, `ai_model_pricing`, `cost_admin_state` (seeded with `historical_backfill_status='complete'` for greenfield deployments — flip back to `'not_started'` before running the Plate-internal backfill path), `cost_reconciliation_reports`.
 - Race-safe pricing-row creation with Postgres advisory lock (§9.3).
 - Unit tests for the calculator and the advisory-lock key hash.
 
@@ -28,9 +28,24 @@ Port: **8090**
 
 ## Phase 5 migration workflow
 
+> **Only run this if you have pre-cost-api Assure usage to import.** Greenfield
+> customer deployments ship cost-api alongside everything else — there's no
+> historical Assure data to migrate, and `historical_backfill_status` is
+> seeded `'complete'` by the initial migration so the launch banner stays
+> hidden. The workflow below is for Plate-internal Assure deployments that
+> pre-date cost-api.
+
 Run from the cost-api directory (or wherever the binaries built):
 
 ```bash
+# 0. Flip historical_backfill_status back to 'not_started' so the launch
+#    banner reappears while the migration is in progress, signalling
+#    operators that the ledger is incomplete until validation passes.
+psql "$POSTGRES_DSN" -c "
+UPDATE cost_admin_state
+   SET value='not_started', updated_by='<your-name>', updated_at=now()
+ WHERE key='historical_backfill_status';"
+
 # 1. Dry-run the Assure backfill first — counts rows + maps without writing.
 go run ./cmd/backfill-assure \
   --source-dsn="$ASSURE_POSTGRES_DSN" \
@@ -63,8 +78,8 @@ FROM ai_usage_events
 WHERE usage_source='backfilled'
 GROUP BY environment;"
 
-# 4. After validation passes, flip historical_backfill_status to 'complete'
-#    so the dashboard launch banner disappears.
+# 4. After validation passes, flip historical_backfill_status back to
+#    'complete' so the dashboard launch banner disappears again.
 psql "$POSTGRES_DSN" -c "
 UPDATE cost_admin_state
    SET value='complete', updated_by='<your-name>', updated_at=now()

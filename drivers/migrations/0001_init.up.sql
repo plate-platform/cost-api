@@ -120,9 +120,25 @@ CREATE TABLE cost_admin_state (
   updated_by TEXT
 );
 
--- Seed: historical_backfill_status starts at 'not_started' so the launch banner shows by default.
+-- Seed: historical_backfill_status defaults to 'complete' for greenfield
+-- deployments — cost-api ships in the same release as everything else in
+-- the customer install, so there is no pre-cost-api Assure usage to
+-- backfill. The launch banner (plan §17.4) stays hidden by default.
+--
+-- Migration path (Plate-internal Assure that pre-dates cost-api): the
+-- operator flips this row to 'not_started' BEFORE invoking
+-- ./cmd/backfill-assure, which then advances it to 'in_progress' for the
+-- duration of the run:
+--
+--     UPDATE cost_admin_state
+--        SET value='not_started', updated_by='<your-name>', updated_at=now()
+--      WHERE key='historical_backfill_status';
+--
+-- ON CONFLICT DO NOTHING means existing rows from older deployments
+-- (where this migration already ran with the old 'not_started' seed) are
+-- left untouched — they keep whatever state the operator put them in.
 INSERT INTO cost_admin_state (key, value, updated_by)
-VALUES ('historical_backfill_status', 'not_started', 'migration')
+VALUES ('historical_backfill_status', 'complete', 'migration')
 ON CONFLICT (key) DO NOTHING;
 
 -- ----------------------------------------------------------------------------

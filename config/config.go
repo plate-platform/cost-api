@@ -15,6 +15,11 @@ type Config struct {
 type ServerConfig struct {
 	Port int    `yaml:"port"`
 	Host string `yaml:"host"`
+	// CORSOrigins is a comma-separated allowlist for the dashboard's browser
+	// origin (e.g. "http://localhost:3000,http://localhost:3008"). Falls back
+	// to a localhost dev allowlist when empty. Use "*" for permissive dev
+	// only — never ship that to prod. Override with COST_API_CORS_ORIGINS.
+	CORSOrigins string `yaml:"cors_origins"`
 }
 
 type AuthConfig struct {
@@ -102,6 +107,9 @@ func applyEnvOverrides(cfg *Config) {
 		cfg.Database.PostgresDSN = v
 	} else if v := os.Getenv("DATABASE_URL"); v != "" {
 		cfg.Database.PostgresDSN = v
+	}
+	if v := os.Getenv("COST_API_CORS_ORIGINS"); v != "" {
+		cfg.Server.CORSOrigins = v
 	}
 }
 

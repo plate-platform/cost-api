@@ -44,6 +44,10 @@ func NewServer(cfg *config.Config, db *sqlx.DB) *Server {
 	router := gin.New()
 	router.Use(gin.Recovery())
 
+	// CORS — must run BEFORE dispatchAuth so OPTIONS preflight short-circuits
+	// without hitting the auth layer (preflight never carries Authorization).
+	router.Use(corsMW(splitTokens(cfg.Server.CORSOrigins)))
+
 	humaConfig := huma.DefaultConfig("cost-api", "0.1.0")
 	humaConfig.Info.Description = "Plate AI cost ledger and dashboard API. See ~/.claude/plans/plate-cost-dashboard-transient-cloud.md"
 	api := humagin.New(router, humaConfig)

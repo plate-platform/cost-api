@@ -24,23 +24,23 @@ var serveCmd = &cobra.Command{
 	Use:   "serve",
 	Short: "Start the cost-api server",
 	Run: func(cmd *cobra.Command, args []string) {
-		runServer()
+		runServer(cmd)
 	},
 }
 
 func init() {
 	serveCmd.Flags().StringVarP(&configFile, "config", "c", "config.yaml", "Config file path")
-	serveCmd.Flags().IntVarP(&port, "port", "p", 8090, "Server port")
+	serveCmd.Flags().IntVarP(&port, "port", "p", 0, "Server port (overrides config.yaml)")
 }
 
-func runServer() {
+func runServer(cmd *cobra.Command) {
 	cfg, err := config.LoadConfig(configFile)
 	if err != nil {
 		fmt.Printf("Warning: Could not load config file %s: %v\n", configFile, err)
 		cfg = config.DefaultConfig()
 	}
 
-	if port != 8090 {
+	if cmd.Flags().Changed("port") {
 		cfg.Server.Port = port
 	}
 
